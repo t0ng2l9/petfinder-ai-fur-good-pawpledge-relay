@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PawPledge Relay — ML-matched micro-sponsorship for rescuers (demo)</title>
+<meta name="description" content="A working demo fundraising system: ML matches donor budgets to verified animal-care needs, predicts funding success and a fair ask, and allocates with anti-concentration caps. Demo only — no real money moves.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">PetFinder.my · AI Fur Good entry · working demo</p>
+    <h1>PawPledge Relay</h1>
+    <p class="lede">One monthly budget, split by machine learning across the animal-care
+    needs most likely to close — with a per-rescuer cap so no single campaign
+    absorbs everything, and a public ledger for every ringgit.</p>
+    <div class="banner" role="note">
+      <strong>Demo honesty:</strong> all pets, rescuers and pledges on this page are
+      <strong>simulated</strong>. No real money moves, no live PetFinder.my data is used or scraped,
+      and the models were trained on clearly-labelled synthetic data (see the Kaggle notebook).
+      In production, payments would go through a licensed gateway into escrow and release
+      to identity-verified rescuers against receipts.
+    </div>
+    <div class="stats" id="modelStats" aria-label="Model metrics on synthetic test data"></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section aria-labelledby="donorH">
+    <h2 id="donorH">1 · Set a budget, let the model allocate it</h2>
+    <form id="donorForm" class="card grid">
+      <label>Budget (RM)
+        <input id="budget" type="number" min="0" max="100000" step="1" value="150" required>
+      </label>
+      <label>I prefer
+        <select id="speciesPref"><option value="any">Any animal</option><option value="dog">Dogs</option><option value="cat">Cats</option></select>
+      </label>
+      <label>Care type
+        <select id="carePref"><option value="any">Any care</option><option value="food">Food</option><option value="vet">Vet care</option><option value="boarding">Boarding</option><option value="neutering">Neutering</option><option value="rescue_transport">Rescue transport</option></select>
+      </label>
+      <label>Region
+        <select id="regionPref"><option value="any">Anywhere</option><option>Kuala Lumpur</option><option>Selangor</option><option>Penang</option><option>Johor</option><option>Perak</option><option>Sabah</option><option>Sarawak</option></select>
+      </label>
+      <label>Urgency preference <span id="urgencyVal">balanced</span>
+        <input id="urgencyPref" type="range" min="0" max="1" step="0.05" value="0.6">
+      </label>
+      <label class="check"><input id="recurring" type="checkbox" checked> Monthly recurring</label>
+      <label class="check"><input id="matchPool" type="checkbox"> Sponsor match pool ×2 (simulated)</label>
+      <div class="actions">
+        <button type="submit" class="primary">Allocate my budget</button>
+        <button type="button" id="confirmPledge" disabled>Confirm simulated pledge</button>
+      </div>
+    </form>
+    <div id="allocation" class="card" aria-live="polite">
+      <p class="muted">Your allocation will appear here. Try RM30, then RM500 — the
+      per-rescuer cap (45% of budget) and minimum pledge (RM5) change the split.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="needsH">
+    <h2 id="needsH">2 · Care needs board <span class="muted">(simulated demo needs)</span></h2>
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Search name, rescuer, region…" aria-label="Search needs">
+      <select id="filterSpecies" aria-label="Filter by species">
+        <option value="any">All species</option><option value="dog">Dogs</option><option value="cat">Cats</option><option value="other">Other</option>
+      </select>
+      <select id="sortBy" aria-label="Sort needs">
+        <option value="utility">Sort: model priority</option>
+        <option value="urgent">Sort: deadline</option>
+        <option value="gap">Sort: smallest gap</option>
+        <option value="success">Sort: success probability</option>
+      </select>
+    </div>
+    <div id="needs" class="cards"></div>
+  </section>
+
+  <section aria-labelledby="createH">
+    <h2 id="createH">3 · Judges: test it on a fresh need</h2>
+    <p class="muted">Create a need that did not exist a second ago. The success model,
+    ask-amount model and abuse-risk rules score it live, in your browser.</p>
+    <form id="needForm" class="card grid">
+      <label>Animal / need title <input id="nTitle" required maxlength="80" value="Demo: Miso needs dental surgery"></label>
+      <label>Species <select id="nSpecies"><option value="cat">Cat</option><option value="dog">Dog</option><option value="other">Other</option></select></label>
+      <label>Care type <select id="nCare"><option value="vet">Vet care</option><option value="food">Food</option><option value="boarding">Boarding</option><option value="neutering">Neutering</option><option value="rescue_transport">Rescue transport</option></select></label>
+      <label>Amount needed (RM) <input id="nAmount" type="number" min="10" max="50000" value="850" required></label>
+      <label>Days left <input id="nDays" type="number" min="1" max="60" value="9" required></label>
+      <label>Photos <input id="nPhotos" type="number" min="0" max="30" value="6"></label>
+      <label>Updates / week promised <input id="nUpdates" type="number" min="0" max="7" step="0.5" value="3"></label>
+      <label>Region <select id="nRegion"><option>Selangor</option><option>Kuala Lumpur</option><option>Penang</option><option>Johor</option><option>Perak</option><option>Sabah</option><option>Sarawak</option><option>Other</option></select></label>
+      <label class="check"><input id="nVerified" type="checkbox" checked> Rescuer identity verified</label>
+      <label class="check"><input id="nVideo" type="checkbox" checked> Has video</label>
+      <label class="wide">Description (abuse rules check length &amp; near-duplicates)
+        <textarea id="nDesc" rows="3" maxlength="600">Miso is a rescued senior cat who needs dental surgery and two weeks of soft food. Vet quote attached in production; weekly photo updates promised until recovery is complete.</textarea>
+      </label>
+      <div class="actions"><button type="submit" class="primary">Score &amp; add to board</button></div>
+      <div id="needPreview" class="wide" aria-live="polite"></div>
+    </form>
+  </section>
+
+  <section aria-labelledby="ledgerH">
+    <h2 id="ledgerH">4 · Public ledger (simulated)</h2>
+    <div class="card">
+      <p id="ledgerSummary" class="muted">No simulated pledges yet.</p>
+      <div class="tablewrap"><table id="ledgerTable">
+        <thead><tr><th>Time</th><th>Need</th><th>Donor RM</th><th>Received RM</th><th>Care-days</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <div class="actions">
+        <button type="button" id="exportCsv">Export ledger CSV</button>
+        <button type="button" id="shareText">Copy share text</button>
+        <button type="button" id="resetDemo">Reset demo</button>
+      </div>
+      <p id="shareOut" class="muted" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section aria-labelledby="howH">
+    <h2 id="howH">How the money would flow in production</h2>
+    <ol class="card">
+      <li><strong>Rescuer posts an itemised need</strong> (vet quote / food invoice) and passes identity verification; unverified needs are flagged, never silently trusted.</li>
+      <li><strong>Donor sets one budget.</strong> Three small models — funding-success, donor-match, fair-ask — plus a capped allocation optimizer split it. Inference is a dot product in the browser: zero marginal cost, no paid APIs.</li>
+      <li><strong>Payment via a licensed gateway</strong> into escrow (this demo simulates that step; it cannot take money).</li>
+      <li><strong>Release against receipts</strong> and photo updates; unspent funds roll to the next matched need or refund, per donor choice.</li>
+      <li><strong>Anti-abuse:</strong> duplicate-description detection, round-amount and no-evidence flags route to human review — a flag is triage, not auto-rejection, so new rescuers are not locked out.</li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="judgeH">
+    <h2 id="judgeH">Judge test checklist (2 minutes)</h2>
+    <ul class="card">
+      <li>Allocate RM30, then RM500: watch the 45% per-rescuer cap and RM5 minimum change the split.</li>
+      <li>Toggle the ×2 match pool: donor cost stays, received amount doubles, gaps close sooner.</li>
+      <li>Create a fresh need with no photos, a 20-character description and RM5,000: abuse-risk should jump to hold-for-review with reasons.</li>
+      <li>Confirm a pledge, reload the page: progress bars and ledger persist (localStorage).</li>
+      <li>Open any card's “Why this score?”: per-feature log-odds contributions, no black box.</li>
+    </ul>
+  </section>
+</main>
+<footer class="wrap muted">
+  <p>PawPledge Relay · MIT-licensed code · Models trained on synthetic demo data only ·
+  Operating cost ≈ US$6.70 per 1,000 monthly users under stated assumptions (see COST_MODEL.md) ·
+  AI assistance disclosed in README.</p>
+</footer>
+<script src="model-data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
